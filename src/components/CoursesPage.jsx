@@ -79,18 +79,12 @@ export default function CoursesPage({
 
   const displayedExamBatches = allExamBatches.filter(cat => {
     if (cat.isHidden) return false;
-    const catKey = (cat.key || cat.id || cat.slug || '').toLowerCase();
-    const isLiveBatch = catKey === 'sureshot' || catKey === 'anushiloni' || catKey === 'rtds' || catKey === 'english_master' || catKey === 'master_english';
 
     // Cross check with courses
     const matchingCourse = courses.find(c => isExamBatchAndCourseMatch(cat, c));
-    if (matchingCourse && matchingCourse.isActive === false) {
-      return false;
-    }
-    if (cat.isActive === false && (!matchingCourse || matchingCourse.isActive === false)) {
-      return false;
-    }
-    if (!isLiveBatch && cat.isActive === false) {
+    if (cat.isActive === true || matchingCourse?.isActive === true) {
+      // Active
+    } else if (cat.isActive === false || matchingCourse?.isActive === false) {
       return false;
     }
 
@@ -126,13 +120,11 @@ export default function CoursesPage({
   const filteredCourses = courses.filter(c => {
     if (c.isActive === false) return false;
     if (c.isExamBatch || c.category === 'EXAM BATCH') {
-      const matchingBatch = allExamBatches.find(b => 
-        (b.key && c.key && b.key === c.key) ||
-        (b.key && c.id && b.key === c.id) ||
-        (b.id && c.id && b.id === c.id) ||
-        (b.title && c.title && b.title.trim().toLowerCase() === c.title.trim().toLowerCase())
-      );
-      if (matchingBatch && (matchingBatch.isActive === false || matchingBatch.isHidden)) {
+      const matchingBatch = allExamBatches.find(b => isExamBatchAndCourseMatch(b, c));
+      if (matchingBatch && matchingBatch.isHidden) {
+        return false;
+      }
+      if (matchingBatch && matchingBatch.isActive === false && c.isActive !== true) {
         return false;
       }
     }

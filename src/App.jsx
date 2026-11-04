@@ -587,7 +587,7 @@ export default function App() {
         if (Array.isArray(parsed.examBatches)) {
           let batchChanged = false;
           parsed.examBatches = parsed.examBatches.map(b => {
-            const isLive = b.key === 'sureshot' || b.key === 'anushiloni' || b.key === 'rtds' || b.key === 'english_master';
+            const isLive = b.key === 'sureshot' || b.key === 'anushiloni' || b.key === 'rtds' || b.key === 'english_master' || b.key === 'master_english' || b.key === 'gk_course' || b.key === 'gk';
             const nextActive = b.isActive !== undefined ? b.isActive : (isLive ? true : b.isActive);
             if (b.key === 'rtds' || b.key === 'anushiloni') {
               batchChanged = true;

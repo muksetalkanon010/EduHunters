@@ -187,19 +187,16 @@ export default function SureShotExamSystem({
   }, [rawBatches, courses]);
 
   const isCategoryActive = useCallback((cat) => {
-    if (!cat) return false;
-    if (cat.isHidden) return false;
-    const catKey = (cat.key || cat.id || cat.slug || '').toLowerCase();
-    const isLiveBatch = catKey === 'sureshot' || catKey === 'anushiloni' || catKey === 'rtds' || catKey === 'english_master' || catKey === 'master_english';
+    if (!cat || cat.isHidden) return false;
 
     let match = null;
     if (Array.isArray(courses) && courses.length > 0) {
       match = courses.find(c => isExamBatchAndCourseMatch(cat, c));
     }
 
-    if (match && match.isActive === false) return false;
+    if (cat.isActive === true || match?.isActive === true) return true;
     if (cat.isActive === false && (!match || match.isActive === false)) return false;
-    if (isLiveBatch) return true;
+    if (match && match.isActive === false && cat.isActive !== true) return false;
 
     return cat.isActive !== false;
   }, [courses]);
@@ -1534,6 +1531,7 @@ export default function SureShotExamSystem({
       categoriesMetadata[0];
 
     const matchedCourse = (Array.isArray(courses) ? courses : []).find(c =>
+      isExamBatchAndCourseMatch(baseDetail, c) ||
       (c.key && baseDetail?.key && (c.key === baseDetail.key || (baseDetail.key === 'anushiloni' && c.key === 'rtds'))) ||
       (c.id && baseDetail?.key && (c.id === baseDetail.key || (baseDetail.key === 'anushiloni' && c.id === 'rtds'))) ||
       (c.slug && baseDetail?.key && (c.slug === baseDetail.key || (baseDetail.key === 'anushiloni' && c.slug === 'rtds'))) ||
@@ -1543,6 +1541,7 @@ export default function SureShotExamSystem({
 
     const detailToUse = matchedCourse ? {
       ...baseDetail,
+      isActive: matchedCourse.isActive !== undefined ? matchedCourse.isActive : baseDetail.isActive,
       title: (matchedCourse.title || baseDetail.title).replace(/\(RTDS\)/gi, '').replace(/RTDS/gi, '').replace(/\s{2,}/g, ' ').trim(),
       subtitle: matchedCourse.subtitle || matchedCourse.description || baseDetail.subtitle,
       aboutText: matchedCourse.aboutText || baseDetail.aboutText,

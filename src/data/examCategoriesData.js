@@ -282,6 +282,7 @@ export const EXAM_CATEGORIES_METADATA = [
   },
   {
     key: 'gk_course',
+    isActive: true,
     badge: 'সাধারণ জ্ঞান বাংলাদেশ ও আন্তর্জাতিক',
     badgeColor: 'bg-amber-600',
     ribbonText: 'জিকে ফুল কোর্স ২৬',
@@ -495,6 +496,9 @@ export const isExamBatchAndCourseMatch = (batch, course) => {
     if ((bKey === 'anushiloni' || bKey === 'rtds') && (cKey === 'anushiloni' || cKey === 'rtds')) return true;
     if ((bKey === 'english_master' || bKey === 'master_english') && (cKey === 'english_master' || cKey === 'master_english')) return true;
     if (bKey === 'sureshot' && cKey === 'sureshot') return true;
+    if ((bKey === 'gk_course' || bKey === 'gk' || bKey === 'gk_batch') && (cKey === 'gk_course' || cKey === 'gk' || cKey === 'gk_batch')) return true;
+    if (bKey === 'medical' && cKey === 'medical') return true;
+    if (bKey === 'medilogy' && cKey === 'medilogy') return true;
   }
 
   const bTitle = String(batch.title || '').trim().toLowerCase();
@@ -505,8 +509,8 @@ export const isExamBatchAndCourseMatch = (batch, course) => {
     if (bTitle.includes('sure shot') && cTitle.includes('sure shot')) return true;
     if (bTitle.includes('english') && cTitle.includes('english')) return true;
     if (bTitle.includes('মেডিকেল বিগত ১১') && cTitle.includes('মেডিকেল বিগত ১১')) return true;
-    if (bTitle.includes('জিকে') && cTitle.includes('জিকে')) return true;
-    if (bTitle.includes('মেডিলজি') && cTitle.includes('মেডিলজি')) return true;
+    if ((bTitle.includes('জিকে') || bTitle.includes('সাধারণ জ্ঞান') || bTitle.includes('gk')) && (cTitle.includes('জিকে') || cTitle.includes('সাধারণ জ্ঞান') || cTitle.includes('gk'))) return true;
+    if ((bTitle.includes('মেডিলজি') || bTitle.includes('medilogy')) && (cTitle.includes('মেডিলজি') || cTitle.includes('medilogy'))) return true;
   }
 
   return false;
