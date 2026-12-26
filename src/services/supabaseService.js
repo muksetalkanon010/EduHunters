@@ -161,12 +161,21 @@ export async function saveSupabaseOrder(order) {
 
     if (error) {
       console.warn('[Supabase] Failed to save order:', error.message);
-      return null;
+      if (typeof window !== 'undefined') {
+        window.__ehLastSupabaseError = error.message;
+      }
+      return { _error: error.message, _code: error.code };
+    }
+    if (typeof window !== 'undefined') {
+      window.__ehLastSupabaseError = null;
     }
     return data;
   } catch (err) {
     console.warn('[Supabase] Order save exception:', err);
-    return null;
+    if (typeof window !== 'undefined') {
+      window.__ehLastSupabaseError = err?.message || 'Network error';
+    }
+    return { _error: err?.message || 'Network error' };
   }
 }
 
@@ -507,6 +516,132 @@ export async function updateSupabaseOrderAmount(orderId, newAmount, extraCriteri
   } catch (err) {
     console.warn('[Supabase] Order amount update exception:', err);
     return false;
+  }
+}
+
+/**
+ * Lightweight targeted lookup: check if a specific student already has a pending order
+ * for a given course (avoids downloading 200 full orders on every CheckoutModal open).
+ */
+export async function fetchUserPendingOrderForCourse({ email, phone, courseTitle, courseSlug } = {}) {
+  if (!isSupabaseConfigured || !supabase) return null;
+  const cleanEmail = (email || '').trim().toLowerCase();
+  const cleanPhone = String(phone || '').replace(/[^0-9]/g, '');
+  if (!cleanEmail && cleanPhone.length < 8) return null;
+
+  try {
+    let query = supabase
+      .from('eduhunters_orders')
+      .select('id, invoice_number, status, is_approved, trx_id, payment_method, amount, created_at, course_name, course_slug, customer_name, customer_email, customer_phone')
+      .eq('status', 'PENDING')
+      .eq('is_approved', false)
+      .order('created_at', { ascending: false })
+      .limit(10);
+
+    if (cleanEmail) {
+      query = query.ilike('customer_email', cleanEmail);
+    } else {
+      query = query.ilike('customer_phone', `%${cleanPhone.slice(-8)}%`);
+    }
+
+    const { data, error } = await query;
+    if (error || !Array.isArray(data) || data.length === 0) return null;
+
+    const targetTitle = (courseTitle || '').trim().toLowerCase();
+    const targetSlug = (courseSlug || '').trim().toLowerCase();
+    const match = data.find(ord => {
+      const ordTitle = (ord.course_name || '').trim().toLowerCase();
+      const ordSlug = (ord.course_slug || '').trim().toLowerCase();
+      return (targetTitle && ordTitle && (ordTitle.includes(targetTitle) || targetTitle.includes(ordTitle))) ||
+             (targetSlug && ordSlug && (ordSlug === targetSlug || ordSlug.replace(/[-_]/g, '') === targetSlug.replace(/[-_]/g, '')));
+    });
+
+    if (!match) return null;
+    return {
+      id: match.id,
+      invoiceNumber: match.invoice_number,
+      status: match.status,
+      isApproved: match.is_approved,
+      is_approved: match.is_approved,
+      transactionId: match.trx_id,
+      paymentMethodName: match.payment_method,
+      totalPaid: match.amount,
+      createdAt: match.created_at,
+      course_name: match.course_name,
+      course_slug: match.course_slug,
+      customer_email: match.customer_email,
+      customer_phone: match.customer_phone,
+      customer: {
+        name: match.customer_name,
+        email: match.customer_email,
+        phone: match.customer_phone
+      },
+      course: {
+        name: match.course_name,
+        title: match.course_name,
+        slug: match.course_slug
+      }
+    };
+  } catch (err) {
+    console.warn('[Supabase] Pending order lookup note:', err);
+    return null;
+  }
+}
+
+/**
+ * Lightweight single-user order history lookup (avoids downloading all 200 orders / leaking other students' data).
+ */
+export async function fetchSupabaseUserOrders(email, phone) {
+  if (!isSupabaseConfigured || !supabase) return [];
+  const cleanEmail = (email || '').trim().toLowerCase();
+  const cleanPhone = String(phone || '').replace(/[^0-9]/g, '');
+  if (!cleanEmail && cleanPhone.length < 8) return [];
+
+  try {
+    const filterClauses = [];
+    if (cleanEmail) filterClauses.push(`customer_email.ilike.${cleanEmail}`);
+    if (cleanPhone.length >= 8) {
+      filterClauses.push(`customer_phone.ilike.%${cleanPhone.slice(-8)}%`);
+    }
+
+    const { data, error } = await supabase
+      .from('eduhunters_orders')
+      .select('id, invoice_number, status, is_approved, trx_id, payment_method, amount, created_at, course_name, course_slug, customer_name, customer_email, customer_phone, raw_data')
+      .or(filterClauses.join(','))
+      .order('created_at', { ascending: false })
+      .limit(50);
+
+    if (error || !Array.isArray(data)) return [];
+    return data.map(row => ({
+      ...row.raw_data,
+      id: row.id,
+      invoiceNumber: row.invoice_number,
+      status: row.status,
+      isApproved: row.is_approved,
+      transactionId: row.trx_id,
+      paymentMethodName: row.payment_method,
+      totalPaid: row.amount,
+      createdAt: row.created_at,
+      course_name: row.course_name,
+      course_slug: row.course_slug,
+      customer_email: row.customer_email,
+      customer_phone: row.customer_phone,
+      customer: {
+        ...(row.raw_data?.customer || {}),
+        name: row.customer_name || row.raw_data?.customer?.name,
+        email: row.customer_email || row.raw_data?.customer?.email,
+        phone: row.customer_phone || row.raw_data?.customer?.phone
+      },
+      course: {
+        ...(row.raw_data?.course || {}),
+        name: row.course_name || row.raw_data?.course?.name,
+        title: row.course_name || row.raw_data?.course?.title,
+        slug: row.course_slug || row.raw_data?.course?.slug
+      }
+    }));
+  } catch (err) {
+    console.warn('[Supabase] Fetch user orders note:', err);
+    return [];
   }
 }
 
@@ -1012,7 +1147,7 @@ export async function fetchSupabaseSiteData() {
 /**
  * Real-time subscription for site data (Hero slider & course edits across devices)
  */
-export function subscribeToSupabaseSiteData(onUpdate) {
+export function subscribeToSupabaseSiteData(onUpdate, options = {}) {
   if (!isSupabaseConfigured || !supabase || typeof onUpdate !== 'function') {
     return () => {};
   }
@@ -1043,14 +1178,16 @@ export function subscribeToSupabaseSiteData(onUpdate) {
     )
     .subscribe();
 
-  // 3. Proactive initial fetch so current database state is loaded immediately on start
-  fetchSupabaseSiteData().then(existingData => {
-    if (existingData) {
-      onUpdate(existingData);
-    }
-  }).catch(err => {
-    console.warn('[Supabase] Initial fetch in subscription note:', err);
-  });
+  // 3. Proactive initial fetch (skippable when caller already fetches on mount to prevent double egress)
+  if (!options.skipInitialFetch) {
+    fetchSupabaseSiteData().then(existingData => {
+      if (existingData) {
+        onUpdate(existingData);
+      }
+    }).catch(err => {
+      console.warn('[Supabase] Initial fetch in subscription note:', err);
+    });
+  }
 
   return () => {
     if (typeof unsubscribeBroadcast === 'function') unsubscribeBroadcast();

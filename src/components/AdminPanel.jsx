@@ -1254,10 +1254,16 @@ export default function AdminPanel({ data, onUpdateData, onResetData, onExitAdmi
     }
   };
 
-  // Re-sync instantly on active tab switches to accounting or overview
+  const lastOrderSyncRef = useRef(0);
+
+  // Re-sync on active tab switches only if stale (>60s) to protect Supabase egress quota
   useEffect(() => {
     if (isSupabaseConfigured && (activeTab === 'accounting' || activeTab === 'overview' || activeTab === 'users')) {
-      syncLatestOrdersFromSupabase();
+      const now = Date.now();
+      if (now - lastOrderSyncRef.current > 60000) {
+        lastOrderSyncRef.current = now;
+        syncLatestOrdersFromSupabase();
+      }
     }
   }, [activeTab, syncLatestOrdersFromSupabase]);
 
@@ -1274,6 +1280,7 @@ export default function AdminPanel({ data, onUpdateData, onResetData, onExitAdmi
         let isInitialSupabaseOrders = true;
 
         // Initial fetch on mount
+        lastOrderSyncRef.current = Date.now();
         syncLatestOrdersFromSupabase();
 
         const refreshSupabaseUsers = () => {
@@ -1322,11 +1329,14 @@ export default function AdminPanel({ data, onUpdateData, onResetData, onExitAdmi
         });
         isInitialSupabaseUsers = false;
 
-        // 12-second background heartbeat poll to ensure 100% sync reliability for orders and student profiles
+        // 5-minute safety fallback poll (only when tab is visible) — primary sync uses WebSocket Realtime CDC.
+        // Previously ran every 12 seconds fetching 700 full rows (5M+ rows/day), which caused Supabase exceed_egress_quota!
         const supabaseHeartbeat = setInterval(() => {
+          if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+          lastOrderSyncRef.current = Date.now();
           syncLatestOrdersFromSupabase();
           refreshSupabaseUsers();
-        }, 12000);
+        }, 300000);
 
         unsubscribeSupabaseHeartbeat = () => clearInterval(supabaseHeartbeat);
       } catch (err) {

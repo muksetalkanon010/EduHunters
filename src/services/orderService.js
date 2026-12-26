@@ -337,12 +337,26 @@ export async function saveNewOrder({
       } catch (e) {}
     }
 
-    // 7. Persist order in Supabase asynchronously (No daily request limit, 100% free)
-    saveSupabaseOrder({
-      ...newOrder,
-      transaction: newTx,
-      student: newStudent
-    }).catch(e => console.warn('[orderService] Supabase save note:', e));
+    // 7. Persist order in Supabase and track real cloud save status
+    let cloudSaved = false;
+    let cloudError = null;
+    try {
+      const cloudResult = await saveSupabaseOrder({
+        ...newOrder,
+        transaction: newTx,
+        student: newStudent
+      });
+      if (cloudResult && !cloudResult._error) {
+        cloudSaved = true;
+      } else {
+        cloudError = cloudResult?._error || 'Cloud database unavailable';
+      }
+    } catch (e) {
+      cloudError = e?.message || 'Cloud database error';
+      console.warn('[orderService] Supabase save note:', e);
+    }
+    newOrder._cloudSaved = cloudSaved;
+    if (cloudError) newOrder._cloudError = cloudError;
 
     // 8. Back-propagate contact info directly to student's user profile in Supabase (100% Centralized Cloud)
     const cleanPhone = (studentPhone || '').trim();

@@ -714,10 +714,10 @@ export default function App() {
       console.warn('[App] Proactive Supabase fetch note:', err);
     });
 
-    // 2. Real-time Supabase CDC listener
+    // 2. Real-time Supabase CDC listener (skip duplicate initial fetch since we fetched above)
     const unsubSupabase = subscribeToSupabaseSiteData(cloudData => {
       if (cloudData) setData(prev => mergeSiteData(prev, cloudData));
-    });
+    }, { skipInitialFetch: true });
 
     // 3. Multi-tab local storage & broadcast listeners
     const handleStorage = (e) => {

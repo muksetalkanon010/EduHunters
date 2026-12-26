@@ -1,7 +1,7 @@
 -- ==============================================================================
 -- EduHunters Supabase Database Schema (Idempotent & Production-Ready)
 -- Run this complete script in your Supabase SQL Editor:
--- https://supabase.com/dashboard/project/prblcytpdlfgvransoqr/sql/new
+-- https://supabase.com/dashboard/project/kipjmgdrnoksohjraoah/sql/new
 -- ==============================================================================
 
 -- 1. ORDERS TABLE (Course Enrollments, Transactions & Approvals)
@@ -69,6 +69,28 @@ create table if not exists public.eduhunters_quiz_submissions (
   raw_answers jsonb default '[]'::jsonb,
   submitted_at timestamptz default now()
 );
+
+-- ==============================================================================
+-- FAST INDEXES FOR INSTANT, LOW-EGRESS QUERIES
+-- ==============================================================================
+create index if not exists idx_eduhunters_users_email on public.eduhunters_users (email);
+create index if not exists idx_eduhunters_users_phone on public.eduhunters_users (phone);
+create index if not exists idx_eduhunters_orders_status on public.eduhunters_orders (status);
+create index if not exists idx_eduhunters_orders_trx_id on public.eduhunters_orders (trx_id);
+create index if not exists idx_eduhunters_orders_email on public.eduhunters_orders (customer_email);
+create index if not exists idx_eduhunters_orders_phone on public.eduhunters_orders (customer_phone);
+create index if not exists idx_eduhunters_orders_created_at on public.eduhunters_orders (created_at desc);
+create index if not exists idx_eduhunters_quiz_submitted_at on public.eduhunters_quiz_submissions (submitted_at desc);
+
+-- ==============================================================================
+-- EXPLICIT ROLE GRANTS (Required for new Supabase projects using anon / publishable keys)
+-- ==============================================================================
+
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on public.eduhunters_orders to anon, authenticated;
+grant select, insert, update, delete on public.eduhunters_users to anon, authenticated;
+grant select, insert, update, delete on public.eduhunters_site to anon, authenticated;
+grant select, insert, update, delete on public.eduhunters_quiz_submissions to anon, authenticated;
 
 -- ==============================================================================
 -- ROW LEVEL SECURITY (RLS) - PERMISSIVE PUBLIC POLICIES FOR WEB CLIENT

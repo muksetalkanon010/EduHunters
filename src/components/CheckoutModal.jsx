@@ -4,7 +4,7 @@ import confetti from 'canvas-confetti';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { saveNewOrder, getUserOrders, isPhoneMatch } from '../services/orderService';
-import { fetchSupabaseOrders, isSupabaseConfigured } from '../services/supabaseService';
+import { fetchUserPendingOrderForCourse, isSupabaseConfigured } from '../services/supabaseService';
 import { isItemEnrolled } from '../utils/enrollmentService';
 import InvoiceModal from './InvoiceModal';
 import TermsModal from './TermsModal';
@@ -33,6 +33,7 @@ export default function CheckoutModal({ bundle, course, onClose, onSuccess, site
   const [paymentMethod, setPaymentMethod] = useState('bkash');
   const [isProcessing, setIsProcessing] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   const [copied, setCopied] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
@@ -41,30 +42,19 @@ export default function CheckoutModal({ bundle, course, onClose, onSuccess, site
   const [showEditPayment, setShowEditPayment] = useState(false);
   const [cloudPendingOrder, setCloudPendingOrder] = useState(null);
 
-  // Cross-device / Cloud Pending Order Check
+  // Cross-device / Cloud Pending Order Check (lightweight single-user query to save egress quota)
   useEffect(() => {
-    if (currentUser?.email && isSupabaseConfigured) {
-      const userEmail = (currentUser.email || '').trim().toLowerCase();
-      const targetTitle = (item?.title || item?.name || '').trim().toLowerCase();
-      const targetSlug = (item?.slug || item?.id || '').trim().toLowerCase();
-
-      fetchSupabaseOrders().then(orders => {
-        if (Array.isArray(orders) && orders.length > 0) {
-          const match = orders.find(ord => {
-            const isPending = (ord.status || '').toUpperCase() === 'PENDING' && !ord.isApproved && !ord.is_approved;
-            if (!isPending) return false;
-            const ordEmail = (ord.customer?.email || ord.customer_email || '').trim().toLowerCase();
-            if (ordEmail !== userEmail) return false;
-            const ordTitle = (ord.course?.name || ord.course_name || '').trim().toLowerCase();
-            const ordSlug = (ord.course?.slug || ord.course_slug || '').trim().toLowerCase();
-            return (targetTitle && (ordTitle.includes(targetTitle) || targetTitle.includes(ordTitle))) ||
-                   (targetSlug && (ordSlug === targetSlug || ordSlug.replace(/[-_]/g, '') === targetSlug.replace(/[-_]/g, '')));
-          });
-          if (match) setCloudPendingOrder(match);
-        }
+    if ((currentUser?.email || currentUser?.phone || currentUser?.whatsapp) && isSupabaseConfigured) {
+      fetchUserPendingOrderForCourse({
+        email: currentUser?.email,
+        phone: currentUser?.whatsapp || currentUser?.phone,
+        courseTitle: item?.title || item?.name,
+        courseSlug: item?.slug || item?.id
+      }).then(match => {
+        if (match) setCloudPendingOrder(match);
       }).catch(() => {});
     }
-  }, [currentUser?.email, item?.title, item?.name, item?.slug, item?.id]);
+  }, [currentUser?.email, currentUser?.phone, currentUser?.whatsapp, item?.title, item?.name, item?.slug, item?.id]);
 
   // Check if current user is ALREADY enrolled and approved for this item
   const alreadyEnrolledOrder = useMemo(() => {
@@ -231,6 +221,7 @@ export default function CheckoutModal({ bundle, course, onClose, onSuccess, site
     }
 
     setIsProcessing(true);
+    setSubmitError('');
     (async () => {
       try {
         const finalStudentName = studentName.trim() || currentUser?.displayName || currentUser?.name || 'Enrolled Student';
@@ -276,6 +267,13 @@ export default function CheckoutModal({ bundle, course, onClose, onSuccess, site
         });
         setCreatedOrder(newOrder);
 
+        // If cloud database rejected the request (e.g. quota/network issue), do NOT fake success
+        if (isSupabaseConfigured && newOrder && newOrder._cloudSaved === false) {
+          setIsProcessing(false);
+          setSubmitError('দুঃখিত, সার্ভারে সাময়িক সমস্যার কারণে আপনার এনরোলমেন্ট রিকোয়েস্টটি সার্ভারে সেভ হয়নি। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন অথবা আপনার TrxID ও ইনভয়েস নম্বরসহ আমাদের WhatsApp সাপোর্টে মেসেজ দিন।');
+          return;
+        }
+
         // Slick micro-delay (120ms) for polished button interaction feedback
         await new Promise((r) => setTimeout(r, 120));
 
@@ -306,7 +304,7 @@ export default function CheckoutModal({ bundle, course, onClose, onSuccess, site
       } catch (err) {
         console.error('[CheckoutModal] Payment submit error:', err);
         setIsProcessing(false);
-        setIsSuccess(true);
+        setSubmitError('রিকোয়েস্ট পাঠাতে সমস্যা হয়েছে। অনুগ্রহ করে ইন্টারনেট সংযোগ চেক করে আবার চেষ্টা করুন অথবা WhatsApp সাপোর্টে যোগাযোগ করুন।');
       }
     })();
   };
@@ -864,6 +862,24 @@ export default function CheckoutModal({ bundle, course, onClose, onSuccess, site
                   </button>
                   .
                 </p>
+
+                {submitError && (
+                  <div className={`p-3 rounded-xl border text-xs leading-relaxed flex items-start gap-2 ${
+                    isDark
+                      ? 'bg-red-950/50 border-red-500/40 text-red-200'
+                      : 'bg-red-50 border-red-200 text-red-800'
+                  }`}>
+                    <AlertCircle size={16} className="shrink-0 mt-0.5 text-red-500" />
+                    <div>
+                      <p className="font-semibold">{submitError}</p>
+                      {createdOrder?.invoiceNumber && (
+                        <p className="mt-1 font-mono text-[11px] opacity-90">
+                          Invoice: {createdOrder.invoiceNumber}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 <button 
                   type="submit" 

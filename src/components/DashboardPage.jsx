@@ -6,7 +6,7 @@ import { isItemEnrolled, normalizeStr, isPhoneMatch } from '../utils/enrollmentS
 import { initialData } from '../data/mockData';
 import { EXAM_CATEGORIES_METADATA } from '../data/examCategoriesData';
 import { getUserOrders } from '../services/orderService';
-import { fetchSupabaseOrders, isSupabaseConfigured } from '../services/supabaseService';
+import { fetchSupabaseUserOrders, isSupabaseConfigured } from '../services/supabaseService';
 import InvoiceModal from './InvoiceModal';
 
 const ENGLISH_TITLES = {
@@ -167,10 +167,10 @@ export default function DashboardPage({
     };
   }, []);
 
-  // Cross-device cloud sync: Fetch user orders from Supabase on mount
+  // Cross-device cloud sync: Fetch ONLY this user's orders from Supabase (saves egress & privacy)
   useEffect(() => {
-    if (currentUser?.email && isSupabaseConfigured) {
-      fetchSupabaseOrders().then(cloudOrders => {
+    if ((currentUser?.email || currentUser?.phone || currentUser?.whatsapp) && isSupabaseConfigured) {
+      fetchSupabaseUserOrders(currentUser?.email, currentUser?.whatsapp || currentUser?.phone).then(cloudOrders => {
         if (Array.isArray(cloudOrders) && cloudOrders.length > 0) {
           setOrders(prev => {
             const combined = [...prev];
@@ -185,7 +185,7 @@ export default function DashboardPage({
         }
       }).catch(() => {});
     }
-  }, [currentUser?.email]);
+  }, [currentUser?.email, currentUser?.phone, currentUser?.whatsapp]);
 
   // Combined master catalog of all available academic courses
   const allCoursesCatalog = useMemo(() => {

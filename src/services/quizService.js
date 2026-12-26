@@ -79,14 +79,18 @@ let isQuizTableMissing = false;
 export async function fetchAllSubmissions() {
   const allMap = new Map();
 
-  // 1. Fetch from eduhunters_quiz_submissions table if available
+  // 1. Fetch from eduhunters_quiz_submissions table if available (bounded limit to protect egress quota)
+  let loadedFromTable = false;
   if (isSupabaseConfigured && supabase && !isQuizTableMissing) {
     try {
       const { data, error } = await supabase
         .from('eduhunters_quiz_submissions')
-        .select('*');
+        .select('*')
+        .order('submitted_at', { ascending: false })
+        .limit(200);
 
       if (!error && Array.isArray(data)) {
+        loadedFromTable = data.length > 0;
         data.forEach(item => {
           if (item && item.id && !isDemoSubmission(item)) {
             allMap.set(item.id, item);
@@ -99,23 +103,25 @@ export async function fetchAllSubmissions() {
       console.warn('[QuizService] Table fetch error:', e);
     }
 
-    // 2. Also fetch from eduhunters_site row 'quiz_submissions'
-    try {
-      const { data, error } = await supabase
-        .from('eduhunters_site')
-        .select('data')
-        .eq('id', 'quiz_submissions')
-        .maybeSingle();
+    // 2. Fallback to eduhunters_site row 'quiz_submissions' only if table returned no rows
+    if (!loadedFromTable) {
+      try {
+        const { data, error } = await supabase
+          .from('eduhunters_site')
+          .select('data')
+          .eq('id', 'quiz_submissions')
+          .maybeSingle();
 
-      if (!error && data?.data?.submissions && Array.isArray(data.data.submissions)) {
-        data.data.submissions.forEach(item => {
-          if (item && item.id && !isDemoSubmission(item) && !allMap.has(item.id)) {
-            allMap.set(item.id, item);
-          }
-        });
+        if (!error && data?.data?.submissions && Array.isArray(data.data.submissions)) {
+          data.data.submissions.forEach(item => {
+            if (item && item.id && !isDemoSubmission(item) && !allMap.has(item.id)) {
+              allMap.set(item.id, item);
+            }
+          });
+        }
+      } catch (e) {
+        // Row might not exist yet
       }
-    } catch (e) {
-      // Row might not exist yet
     }
   }
 
