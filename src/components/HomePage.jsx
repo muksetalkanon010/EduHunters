@@ -372,19 +372,14 @@ export default function HomePage({
 
     return rawBatches.filter(batch => {
       if (batch.isHidden) return false;
+      if (batch.isActive === false) return false;
 
-      // Cross check with homeCourses
+      // Cross check with homeCourses — explicit inactive on either side hides the batch
       const matchingCourse = homeCourses.find(c => isExamBatchAndCourseMatch(batch, c));
-      if (batch.isActive === true || matchingCourse?.isActive === true) {
-        return true;
-      }
-      if (batch.isActive === false && (!matchingCourse || matchingCourse.isActive === false)) {
+      if (matchingCourse && matchingCourse.isActive === false) {
         return false;
       }
-      if (matchingCourse && matchingCourse.isActive === false && batch.isActive !== true) {
-        return false;
-      }
-      return batch.isActive !== false;
+      return true;
     });
   }, [data?.examBatches, homeCourses]);
 
@@ -394,10 +389,7 @@ export default function HomePage({
       if (course.isActive === false) return false;
       if (course.isExamBatch || course.category === 'EXAM BATCH') {
         const matchingBatch = (data?.examBatches || []).find(b => isExamBatchAndCourseMatch(b, course));
-        if (matchingBatch && matchingBatch.isHidden) {
-          return false;
-        }
-        if (matchingBatch && matchingBatch.isActive === false && course.isActive !== true) {
+        if (matchingBatch && (matchingBatch.isHidden || matchingBatch.isActive === false)) {
           return false;
         }
       }

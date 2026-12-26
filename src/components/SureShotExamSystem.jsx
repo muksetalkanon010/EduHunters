@@ -188,17 +188,16 @@ export default function SureShotExamSystem({
 
   const isCategoryActive = useCallback((cat) => {
     if (!cat || cat.isHidden) return false;
+    if (cat.isActive === false) return false;
 
     let match = null;
     if (Array.isArray(courses) && courses.length > 0) {
       match = courses.find(c => isExamBatchAndCourseMatch(cat, c));
     }
 
-    if (cat.isActive === true || match?.isActive === true) return true;
-    if (cat.isActive === false && (!match || match.isActive === false)) return false;
-    if (match && match.isActive === false && cat.isActive !== true) return false;
+    if (match && match.isActive === false) return false;
 
-    return cat.isActive !== false;
+    return true;
   }, [courses]);
 
   const isCourseQuiz = Boolean(
@@ -1541,7 +1540,7 @@ export default function SureShotExamSystem({
 
     const detailToUse = matchedCourse ? {
       ...baseDetail,
-      isActive: matchedCourse.isActive !== undefined ? matchedCourse.isActive : baseDetail.isActive,
+      isActive: (baseDetail.isActive === false || matchedCourse.isActive === false) ? false : (matchedCourse.isActive !== undefined ? matchedCourse.isActive : baseDetail.isActive),
       title: (matchedCourse.title || baseDetail.title).replace(/\(RTDS\)/gi, '').replace(/RTDS/gi, '').replace(/\s{2,}/g, ' ').trim(),
       subtitle: matchedCourse.subtitle || matchedCourse.description || baseDetail.subtitle,
       aboutText: matchedCourse.aboutText || baseDetail.aboutText,

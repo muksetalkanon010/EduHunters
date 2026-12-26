@@ -650,6 +650,7 @@ export default function App() {
 
   // Full data updater
   const handleUpdateData = (nextData) => {
+    lastLocalSiteUpdateRef.current = Date.now();
     const updated = { ...nextData, _lastUpdated: new Date().toISOString() };
     setData(updated);
     try {
@@ -672,12 +673,14 @@ export default function App() {
     broadcastDataUpdate(initialData);
   };
 
-  // Merge inbound cloud site data with local cache
+  // Merge inbound cloud site data with local cache (cloud is authoritative unless saved in this tab within 10s)
+  const lastLocalSiteUpdateRef = React.useRef(0);
   const mergeSiteData = (local, cloud) => {
     if (!cloud) return local;
     const localMs = local._lastUpdated ? new Date(local._lastUpdated).getTime() : 0;
     const cloudMs = cloud._lastUpdated ? new Date(cloud._lastUpdated).getTime() : 0;
-    if (localMs >= cloudMs && localMs > 0 && cloudMs > 0) return local;
+    const recentlySavedLocally = Date.now() - lastLocalSiteUpdateRef.current < 10000;
+    if (recentlySavedLocally && localMs > cloudMs) return local;
 
     const merged = { ...cloud };
     if (Array.isArray(merged.homeStats) && merged.homeStats.some(s => s.value === '3000+' || s.value === '70000+')) {

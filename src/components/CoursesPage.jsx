@@ -79,12 +79,11 @@ export default function CoursesPage({
 
   const displayedExamBatches = allExamBatches.filter(cat => {
     if (cat.isHidden) return false;
+    if (cat.isActive === false) return false;
 
-    // Cross check with courses
+    // Cross check with courses — explicit inactive on either side hides the batch
     const matchingCourse = courses.find(c => isExamBatchAndCourseMatch(cat, c));
-    if (cat.isActive === true || matchingCourse?.isActive === true) {
-      // Active
-    } else if (cat.isActive === false || matchingCourse?.isActive === false) {
+    if (matchingCourse && matchingCourse.isActive === false) {
       return false;
     }
 
@@ -121,10 +120,7 @@ export default function CoursesPage({
     if (c.isActive === false) return false;
     if (c.isExamBatch || c.category === 'EXAM BATCH') {
       const matchingBatch = allExamBatches.find(b => isExamBatchAndCourseMatch(b, c));
-      if (matchingBatch && matchingBatch.isHidden) {
-        return false;
-      }
-      if (matchingBatch && matchingBatch.isActive === false && c.isActive !== true) {
+      if (matchingBatch && (matchingBatch.isHidden || matchingBatch.isActive === false)) {
         return false;
       }
     }
